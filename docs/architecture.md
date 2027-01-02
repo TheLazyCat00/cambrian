@@ -72,5 +72,6 @@ Main files in `crates/shell/src`:
 | `history.rs` | Back and forward across both engines. |
 | `engine.rs` | Starting `browser-chromium` and connecting views to it. |
 | `fetch.rs` | Asking a server what a URL is, and downloading apps and documents. |
+| `unpack.rs` | Unpacking answers sent with Brotli or gzip, and counting what crossed the network. |
 | `app_process.rs` | Starting `browser-app` processes, one per origin, and talking to them. |
 | `broker.rs` | The origin checks: requests an app may make, and each origin's store. |

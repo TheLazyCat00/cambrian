@@ -17,7 +17,7 @@ The example server does this, so `https://examples.cambrian.floretos.com/index.p
 
 ![What another browser fetches to show a Cambrian page, and in what order](images/other-browsers-loading.svg)
 
-The sizes are of a build made with `web/build.sh`, and of each file compressed as the example server sends it. A document with no app costs about 210 kB over the network before its own bytes.
+The sizes are of a build made with `web/build.sh`, and of each file compressed as the example server sends it. A document with no app costs about 170 kB over the network before its own bytes.
 
 ## Nothing is written twice
 
@@ -92,7 +92,7 @@ A live page stays connected and is changed as its server sends changes. A press 
 
 An app's address runs the app, and a document that hands its page to an app is shown first and then taken over by it, as in Cambrian. The file is the one Cambrian loads. Nobody converts it at build time and no second file is served.
 
-1. **Taken apart on arrival.** An app is a WebAssembly component. A web browser's engine loads the modules a component is made of, but not a component. `cambrian-apps.wasm` is the standard tool for that step (`js-component-bindgen`, which `jco` is built on), itself compiled to WebAssembly so it runs in the page. It is 4 MB (about 1.1 MB compressed) and is fetched only by a page that meets an app it has not taken apart before. It is fetched beside the app and compiled as it arrives, not after the app has come: the page starts on it as soon as it knows an app is on its way from an address it has not had one from.
+1. **Taken apart on arrival.** An app is a WebAssembly component. A web browser's engine loads the modules a component is made of, but not a component. `cambrian-apps.wasm` is the standard tool for that step (`js-component-bindgen`, which `jco` is built on), itself compiled to WebAssembly so it runs in the page. It is 4 MB (about 0.8 MB compressed) and is fetched only by a page that meets an app it has not taken apart before. It is fetched beside the app and compiled as it arrives, not after the app has come: the page starts on it as soon as it knows an app is on its way from an address it has not had one from.
    ![An app is taken apart once in another browser and kept under its hash](images/other-browsers-kept.svg)
 
 2. **Kept by hash.** What comes of that step is kept in the web browser's cache under the app's SHA-256, so it is done once per app. The counter example took 285 ms the first time and 31 ms after. This is the same idea as Cambrian keeping compiled code ([Starting fast](starting-fast.md)).
@@ -137,7 +137,7 @@ Cambrian's other panes are about things a web page cannot do or that the web bro
 web/build.sh some/folder
 ```
 
-That writes `cambrian.wasm`, `cambrian.js`, `cambrian.css`, the tools (`cambrian-tools.js`, `cambrian-tools.css`) and what runs apps (`cambrian-app.js`, `cambrian-worker.js`, `cambrian-apps.wasm`). Serve the folder, with `application/wasm` for the `.wasm` files and compressed (WebAssembly goes down to about a third; the example server does it in `examples/live-go/compress.go`, once per file), and answer other browsers' visits to your documents and apps with a page like the one in `examples/live-go/main.go` (`forOtherBrowsers`): a stylesheet link, an empty element, and
+That writes `cambrian.wasm`, `cambrian.js`, `cambrian.css`, the tools (`cambrian-tools.js`, `cambrian-tools.css`) and what runs apps (`cambrian-app.js`, `cambrian-worker.js`, `cambrian-apps.wasm`). Serve the folder, with `application/wasm` for the `.wasm` files and compressed: the script writes each file with Brotli beside it (`cambrian.wasm.br`), a fifth to a third of the size for WebAssembly, and `examples/live-go/compress.go` shows how a server chooses between the two, and answer other browsers' visits to your documents and apps with a page like the one in `examples/live-go/main.go` (`forOtherBrowsers`): a stylesheet link, an empty element, and
 
 ```html
 <script type="module">
@@ -151,6 +151,7 @@ Send `Vary: Sec-Fetch-Dest, User-Agent` with both answers, so that nothing in be
 ## What is not the same
 
 - **A slower network is imitated after the fact.** Cambrian holds back what it reads from the server. A web page cannot, so the web browser downloads at full speed and the page hands the answer on no faster than the speed chosen. What is seen and timed is the same; what the server sees is not.
+- **The size of a compressed answer is the one its server gives.** The web browser unpacks an answer before the page sees it, so the tools take its compressed size from `Content-Length`. If the server sends no length, the tools show the unpacked size, a HAR file has `-1` for `bodySize`, and a slower network holds the answer back by its unpacked size.
 - **The sandbox is the web browser's.** In Cambrian an app runs in a process of its own that the system holds in, and Wasmtime counts its work and caps its memory. Here it runs in a worker: it is given only what it is handed and cannot reach the page, but there is no process of its own and no cap on memory beyond the web browser's. A call that runs too long is stopped by ending the worker, not by counting.
 - **An app that takes a document over starts afresh.** Cambrian replays what the app was given when the document was made, so it builds the very page that was shown. Here the app simply starts, so what it builds may differ where it depends on the time or on chance.
 - **Layout is the web browser's.** Cambrian lays a page out with its own engine and a web browser with its flexbox. The two agree on the examples, but text is measured by each browser's own fonts, so lines can break in other places.

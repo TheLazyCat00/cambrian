@@ -29,6 +29,8 @@ use platform_render::network::NetworkLog;
 #[allow(dead_code)]
 #[path = "../broker.rs"]
 mod broker;
+#[path = "../unpack.rs"]
+mod unpack;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();

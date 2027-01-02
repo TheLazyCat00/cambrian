@@ -347,6 +347,9 @@ interface tree {
 
 /// Requests to the origin the app was loaded from, and nowhere else. They are
 /// made by the browser, without cookies or other credentials of the user's.
+/// The browser asks for compressed answers and unpacks them: it sets
+/// `Accept-Encoding` itself, and an app is handed the body unpacked, without
+/// the `Content-Encoding` and `Content-Length` it was sent with.
 interface http {
     enum method { get, head, post, put, delete }
 

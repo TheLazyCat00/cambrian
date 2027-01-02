@@ -132,16 +132,27 @@ fn entry(exchange: &Exchange, began: SystemTime) -> Value {
     let answered = exchange.answer.as_ref();
     let answer_headers = answered.map_or(&[][..], |answer| &answer.headers[..]);
     let media_type = header(answer_headers, "content-type").unwrap_or("");
+    let mut content = body(&exchange.body, exchange.received, media_type);
+    let saved = exchange.received.saturating_sub(exchange.transferred());
+    if saved > 0 {
+        content["compression"] = json!(saved);
+    }
+    // -1 is how HAR writes a size that is not known.
+    let crossed = match (exchange.crossed, exchange.received) {
+        (Some(crossed), _) => json!(crossed),
+        (None, 0) => json!(0),
+        (None, _) => json!(-1),
+    };
     let response = json!({
         "status": answered.map_or(0, |answer| answer.status),
         "statusText": "",
         "httpVersion": "HTTP/1.1",
         "cookies": [],
         "headers": headers(answer_headers),
-        "content": body(&exchange.body, exchange.received, media_type),
+        "content": content,
         "redirectURL": header(answer_headers, "location").unwrap_or(""),
         "headersSize": -1,
-        "bodySize": exchange.received,
+        "bodySize": crossed,
     });
 
     // Until the head of the answer, and from then until it was all here.
@@ -248,6 +259,7 @@ mod tests {
         let head = vec![("Content-Type".to_owned(), "application/json".to_owned())];
         log.answered(now, answered, 200, head);
         log.received(answered, br#"{"things":[]}"#);
+        log.crossed(answered, 9);
         log.finished(now, answered);
         log.refused(now, get("https://other.example/"), "another origin".into());
         let posted = log.begin(
@@ -298,6 +310,9 @@ mod tests {
         assert_eq!(first["response"]["content"]["mimeType"], "application/json");
         assert_eq!(first["response"]["content"]["text"], r#"{"things":[]}"#);
         assert_eq!(first["response"]["content"]["size"], 13);
+        // It was sent compressed.
+        assert_eq!(first["response"]["bodySize"], 9);
+        assert_eq!(first["response"]["content"]["compression"], 4);
         assert!(first["time"].as_f64().unwrap() >= 0.0);
         assert!(first["timings"]["wait"].as_f64().unwrap() >= 0.0);
         assert!(first.get("_error").is_none());
@@ -317,6 +332,9 @@ mod tests {
         );
         assert_eq!(posted["request"]["bodySize"], 2);
         assert_eq!(posted["response"]["content"]["encoding"], "base64");
+        // Nobody said how much of the network this one took.
+        assert_eq!(posted["response"]["bodySize"], -1);
+        assert!(posted["response"]["content"].get("compression").is_none());
         assert_eq!(posted["response"]["redirectURL"], "/api/things/7");
     }
 }

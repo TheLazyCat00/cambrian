@@ -6,6 +6,9 @@ markup (*.page) as text/vnd.browser.document, and compiled documents
 
     examples/serve.py [port]      # default 8000
 
+A file that was compressed when it was built (app.wasm.br beside app.wasm) is
+sent compressed to whoever can read that.
+
 Adding ?slow to an address sends the file a little at a time, as a slow
 network would, to show a document appearing as it arrives.
 
@@ -15,6 +18,7 @@ server goes on changing and which tells it what is pressed (see live.py).
 
 import functools
 import http.server
+import os
 import pathlib
 import sys
 import time
@@ -23,6 +27,18 @@ import live
 
 SLOW_PIECE = 1024
 SLOW_PAUSE = 0.1
+
+
+def reads_brotli(accepted):
+    """Whether an Accept-Encoding header names Brotli, and not to refuse it."""
+    for one in accepted.split(","):
+        name, _, weight = one.partition(";")
+        if name.strip().lower() == "br":
+            try:
+                return float(weight.partition("=")[2] or 1) > 0
+            except ValueError:
+                return False
+    return False
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -43,6 +59,34 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if str(path).endswith(".page"):
             return "text/vnd.browser.document"
         return super().guess_type(path)
+
+    def send_head(self):
+        """The file compressed, if it can be; otherwise the file."""
+        if reads_brotli(self.headers.get("Accept-Encoding", "")):
+            path = self.translate_path(self.path)
+            try:
+                about = os.stat(path + ".br")
+                whole = os.stat(path)
+                # One built again and not compressed again is sent as it is.
+                if about.st_mtime_ns >= whole.st_mtime_ns:
+                    modified = self.date_time_string(whole.st_mtime)
+                    if self.headers.get("If-Modified-Since") == modified:
+                        self.send_response(304)
+                        self.send_header("Vary", "Accept-Encoding")
+                        self.end_headers()
+                        return None
+                    file = open(path + ".br", "rb")
+                    self.send_response(200)
+                    self.send_header("Content-Type", self.guess_type(path))
+                    self.send_header("Content-Encoding", "br")
+                    self.send_header("Content-Length", str(about.st_size))
+                    self.send_header("Last-Modified", modified)
+                    self.send_header("Vary", "Accept-Encoding")
+                    self.end_headers()
+                    return file
+            except OSError:
+                pass
+        return super().send_head()
 
     def do_GET(self):
         if live.serve(self):

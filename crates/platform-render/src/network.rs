@@ -103,9 +103,9 @@ impl NetworkLog {
         }
     }
 
-    /// Waits until an answer of which `passed` bytes have been read, and
-    /// which began to arrive at `since`, may be handed on.
-    pub fn pace(&self, speed: Option<Speed>, passed: u64, since: Instant) {
+    /// Waits until an answer of which `passed` bytes have crossed the
+    /// network, and which began to arrive at `since`, may be handed on.
+    fn pace(&self, speed: Option<Speed>, passed: u64, since: Instant) {
         if let Some(speed) = speed {
             std::thread::sleep(speed.wait(passed, since.elapsed()));
         }
@@ -137,9 +137,13 @@ impl NetworkLog {
         });
     }
 
-    /// More of the answer's body came.
-    pub fn received(&self, id: ExchangeId, bytes: &[u8]) {
-        self.change(|state| state.record.received(id, bytes));
+    /// More of the answer's body came: `bytes` of it, for which `crossed`
+    /// have crossed the network since it began.
+    pub fn received(&self, id: ExchangeId, bytes: &[u8], crossed: u64) {
+        self.change(|state| {
+            state.record.received(id, bytes);
+            state.record.crossed(id, crossed);
+        });
     }
 
     /// The answer is complete.
@@ -202,6 +206,12 @@ impl NetworkLog {
     }
 }
 
+/// An answer's body on its way, which may be unpacked as it is read.
+pub trait Arriving: std::io::Read {
+    /// How many bytes have crossed the network for what was read so far.
+    fn crossed(&self) -> u64;
+}
+
 /// Reads an answer's body while writing down what passes: how much, the
 /// start of it, and how it ended.
 pub struct Recorded<R> {
@@ -209,11 +219,9 @@ pub struct Recorded<R> {
     log: NetworkLog,
     id: ExchangeId,
     over: bool,
-    /// The slower network it is held to, when it began and how much of
-    /// it has been read.
+    /// The slower network it is held to, and when it began.
     speed: Option<Speed>,
     began: Instant,
-    passed: u64,
 }
 
 impl<R> Recorded<R> {
@@ -225,26 +233,27 @@ impl<R> Recorded<R> {
             id,
             over: false,
             began: Instant::now(),
-            passed: 0,
         }
     }
 }
 
-impl<R: std::io::Read> std::io::Read for Recorded<R> {
+impl<R: Arriving> std::io::Read for Recorded<R> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        match self.body.read(buffer) {
+        let read = self.body.read(buffer);
+        // Counted however the read went: the end of a compressed body takes
+        // some of the network and unpacks to nothing. It is held back here,
+        // before it is shown as having come.
+        let crossed = self.body.crossed();
+        self.log.pace(self.speed, crossed, self.began);
+        let came = read.as_ref().map_or(0, |read| *read);
+        self.log.received(self.id, &buffer[..came], crossed);
+        match read {
             Ok(0) if !buffer.is_empty() => {
                 self.over = true;
                 self.log.finished(self.id);
                 Ok(0)
             }
-            Ok(read) => {
-                // Held here before it is shown as having come.
-                self.passed += read as u64;
-                self.log.pace(self.speed, self.passed, self.began);
-                self.log.received(self.id, &buffer[..read]);
-                Ok(read)
-            }
+            Ok(read) => Ok(read),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => Err(error),
             Err(error) => {
                 self.over = true;
@@ -291,8 +300,8 @@ mod tests {
             "application/json; charset=utf-8".into(),
         )];
         log.answered(id, 200, headers);
-        log.received(id, b"{\"a\":");
-        log.received(id, b"1}");
+        log.received(id, b"{\"a\":", 5);
+        log.received(id, b"1}", 7);
         let exchange = &log.exchanges()[0];
         assert_eq!(exchange.progress, Progress::Receiving);
         assert_eq!(exchange.took, None);
@@ -335,7 +344,7 @@ mod tests {
         let id = log.begin(get("https://a.example/big"));
         log.answered(id, 200, Vec::new());
         for _ in 0..3 {
-            log.received(id, &vec![7; MAX_PREVIEW / 2 + 1]);
+            log.received(id, &vec![7; MAX_PREVIEW / 2 + 1], 9);
         }
         let exchange = &log.exchanges()[0];
         assert_eq!(exchange.body.len(), MAX_PREVIEW);
@@ -364,15 +373,63 @@ mod tests {
         assert!(log.exchanges().is_empty());
     }
 
+    /// A body that took half its size of the network, or a little more.
+    struct Halved(&'static [u8]);
+
+    impl std::io::Read for Halved {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read(buffer)
+        }
+    }
+
+    impl Arriving for Halved {
+        fn crossed(&self) -> u64 {
+            6 - self.0.len() as u64 / 2
+        }
+    }
+
+    #[test]
+    fn a_slower_network_holds_back_what_crosses_it_and_not_what_it_unpacks_to() {
+        let log = NetworkLog::default();
+        // 50 bytes at 1000 a second, which unpack to 100,000.
+        log.set_speed(Some(Speed {
+            bytes_per_second: 1000,
+            latency: Duration::ZERO,
+            ..platform_core::tools::speed::SPEEDS[0]
+        }));
+        struct Small(std::io::Take<std::io::Repeat>);
+        impl std::io::Read for Small {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                self.0.read(buffer)
+            }
+        }
+        impl Arriving for Small {
+            fn crossed(&self) -> u64 {
+                50
+            }
+        }
+        let id = log.begin(get("https://a.example/app.wasm"));
+        let body = Small(std::io::Read::take(std::io::repeat(0), 100_000));
+        let began = Instant::now();
+        Recorded::new(body, log.clone(), id)
+            .read_to_end(&mut Vec::new())
+            .unwrap();
+        let took = began.elapsed();
+        assert!(took >= Duration::from_millis(50), "{took:?}");
+        // By what it unpacks to it would be 100 seconds.
+        assert!(took < Duration::from_secs(20), "{took:?}");
+    }
+
     #[test]
     fn a_body_is_recorded_as_it_is_read() {
         let log = NetworkLog::default();
         let id = log.begin(get("https://a.example/doc"));
         log.answered(id, 200, Vec::new());
-        let mut body = Recorded::new(&b"hello there"[..], log.clone(), id);
+        let mut body = Recorded::new(Halved(b"hello there"), log.clone(), id);
         let mut start = [0; 5];
         body.read_exact(&mut start).unwrap();
         assert_eq!(log.exchanges()[0].received, 5);
+        assert_eq!(log.exchanges()[0].transferred(), 3);
         let mut rest = Vec::new();
         body.read_to_end(&mut rest).unwrap();
         assert_eq!(log.exchanges()[0].progress, Progress::Finished);
@@ -380,7 +437,7 @@ mod tests {
 
         // A body that is given up on is said to have failed.
         let id = log.begin(get("https://a.example/abandoned"));
-        drop(Recorded::new(&b"unread"[..], log.clone(), id));
+        drop(Recorded::new(Halved(b"unread"), log.clone(), id));
         assert!(matches!(log.exchanges()[1].progress, Progress::Failed(_)));
     }
 

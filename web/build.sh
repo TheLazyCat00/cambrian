@@ -15,4 +15,6 @@ mkdir -p "$out"
 cp target/wasm32-unknown-unknown/release/cambrian_web.wasm "$out/cambrian.wasm"
 cp target/wasm32-unknown-unknown/release/cambrian_unwrap.wasm "$out/cambrian-apps.wasm"
 cp cambrian.js cambrian.css cambrian-tools.js cambrian-tools.css cambrian-app.js cambrian-worker.js "$out/"
+# Compressed beside them, for a server to send to whoever can read that.
+cargo run --quiet --release --locked --manifest-path ../examples/pack/Cargo.toml -- "$out"
 ls -l "$out"

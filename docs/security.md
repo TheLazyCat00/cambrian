@@ -8,7 +8,7 @@ The short version: code from the internet runs only in sandboxed processes, thos
 
 | Process | Reads from the internet | Can touch |
 | --- | --- | --- |
-| Shell | Response headers and bodies it fetches for apps (passed on, not interpreted, except the media type) | Everything |
+| Shell | Response headers and bodies it fetches for apps (passed on, not interpreted, except the media type and the compression: it unpacks Brotli and gzip, with decoders written in Rust, and refuses more than 16 MiB unpacked for an app's request) | Everything |
 | `browser-chromium` | Network responses | Network, the Chromium profile, the GPU. Not sandboxed, as in any Chromium-based browser |
 | Chromium renderer | HTML, CSS, JS | Almost nothing: Chromium's sandbox |
 | `browser-app` | Wasm components, documents | Only the socket to the shell |

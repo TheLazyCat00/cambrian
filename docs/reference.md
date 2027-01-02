@@ -176,7 +176,7 @@ The browser decides what a page is by the media type its server sends, not by th
 | An app's memory | 256 MiB |
 | One call into an app | A few seconds |
 | An origin's store | 5 MiB |
-| A request's body | 16 MiB, 30 seconds, 32 at once per origin |
+| A request's body | 16 MiB (an answer's both as sent and unpacked), 30 seconds, 32 at once per origin |
 | A live page's server staying silent | One minute, then the page is asked for again |
 
 [Current limits](limits.md) lists what is not there yet.

@@ -35,7 +35,11 @@ platform-host = { path = "crates/platform-host" }
 platform-render = { path = "crates/platform-render" }
 sandbox = { path = "crates/sandbox" }
 design = { path = "crates/design" }
-ureq = "3"
+# Without its `gzip` feature: crates/shell/src/unpack.rs unpacks answers, so
+# that what crossed the network can be counted.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+brotli-decompressor = "5"
+flate2 = "1"
 futures = "0.3"
 image = { version = "0.25", default-features = false }
 smallvec = "1"
@@ -47,6 +51,9 @@ objc2-core-foundation = "0.3"
 # Apps are compiled to machine code as they arrive. Unoptimised, the compiler
 # takes seconds over a small app, so it is optimised in development builds too.
 [profile.dev.package]
+brotli-decompressor = { opt-level = 3 }
+flate2 = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }
 cranelift-codegen = { opt-level = 3 }
 cranelift-frontend = { opt-level = 3 }
 cranelift-entity = { opt-level = 3 }

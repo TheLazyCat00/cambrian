@@ -22,6 +22,7 @@ mod prefs;
 mod session;
 mod sheet;
 mod tab;
+mod unpack;
 mod visited;
 
 use std::cell::RefCell;

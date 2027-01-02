@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFilesAreSentSmallerToWhoeverCanReadThat(t *testing.T) {
@@ -36,48 +36,47 @@ func TestFilesAreSentSmallerToWhoeverCanReadThat(t *testing.T) {
 		return answer, body
 	}
 
-	answer, body := ask("/app.wasm", "Accept-Encoding", "gzip, br")
-	if answer.Header.Get("Content-Encoding") != "gzip" || answer.Header.Get("Content-Type") != "application/wasm" {
+	// What is sent is the file beside it, whatever is in that.
+	small := []byte("the app, smaller")
+	pack := func(name string) { os.WriteFile(filepath.Join(files, name+".br"), small, 0o644) }
+	pack("app.wasm")
+	answer, body := ask("/app.wasm", "Accept-Encoding", "gzip, deflate, br;q=0.9")
+	if answer.Header.Get("Content-Encoding") != "br" || answer.Header.Get("Content-Type") != "application/wasm" {
 		t.Fatalf("an app was answered with %v", answer.Header)
 	}
-	if len(body) >= len(app)/4 {
-		t.Errorf("%d bytes were sent for an app of %d", len(body), len(app))
-	}
-	reader, _ := gzip.NewReader(bytes.NewReader(body))
-	if whole, _ := io.ReadAll(reader); !bytes.Equal(whole, app) {
-		t.Error("what was sent is not the app")
+	if !bytes.Equal(body, small) || answer.ContentLength != int64(len(small)) {
+		t.Errorf("%q was sent, said to be %d bytes", body, answer.ContentLength)
 	}
 
 	os.WriteFile(filepath.Join(files, "page.js"), app, 0o644)
-	if script, _ := ask("/page.js", "Accept-Encoding", "gzip"); !strings.HasPrefix(script.Header.Get("Content-Type"), "text/javascript") {
-		t.Errorf("a script sent compressed was called %q", script.Header.Get("Content-Type"))
+	pack("page.js")
+	if script, _ := ask("/page.js", "Accept-Encoding", "br"); !strings.HasPrefix(script.Header.Get("Content-Type"), "text/javascript") || script.Header.Get("Content-Encoding") != "br" {
+		t.Errorf("a script was answered with %v", script.Header)
 	}
 
 	// A browser whose copy is still good is told so, and sent nothing.
-	again, _ := ask("/app.wasm", "Accept-Encoding", "gzip", "If-Modified-Since", answer.Header.Get("Last-Modified"))
+	again, _ := ask("/app.wasm", "Accept-Encoding", "br", "If-Modified-Since", answer.Header.Get("Last-Modified"))
 	if again.StatusCode != http.StatusNotModified {
 		t.Errorf("a browser with a good copy was answered %d", again.StatusCode)
 	}
 
-	// Whoever cannot read it, asks for a part, or asks for what would not
-	// get smaller, is sent the file as it is.
-	for _, plain := range [][]string{{"/app.wasm"}, {"/app.wasm", "Accept-Encoding", "gzip", "Range", "bytes=0-9"}, {"/photo.png", "Accept-Encoding", "gzip"}} {
-		answer, _ := ask(plain[0], plain[1:]...)
-		if answer.Header.Get("Content-Encoding") != "" {
-			t.Errorf("%v was sent compressed", plain)
+	// Whoever cannot read it, asks for a part, or asks for what was not
+	// compressed, is sent the file as it is.
+	plain := func(name string, headers ...string) {
+		t.Helper()
+		answer, body := ask(name, headers...)
+		if answer.Header.Get("Content-Encoding") != "" || !bytes.HasPrefix(app, body) || len(body) == 0 {
+			t.Errorf("%s with %v was not sent as it is", name, headers)
 		}
 	}
+	plain("/app.wasm")
+	plain("/app.wasm", "Accept-Encoding", "gzip")
+	plain("/app.wasm", "Accept-Encoding", "gzip, br;q=0")
+	plain("/app.wasm", "Accept-Encoding", "br", "Range", "bytes=0-9")
+	plain("/photo.png", "Accept-Encoding", "br")
 
-	// A file that changes is compressed again. It repeats itself enough to
-	// get smaller with any version of Go: one that does not is sent as it is.
-	changed := bytes.Repeat([]byte("another app, and a shorter one. "), 100)
-	os.WriteFile(filepath.Join(files, "app.wasm"), changed, 0o644)
-	_, body = ask("/app.wasm", "Accept-Encoding", "gzip")
-	reader, err := gzip.NewReader(bytes.NewReader(body))
-	if err != nil {
-		t.Fatalf("a changed file was not sent compressed: %v", err)
-	}
-	if whole, _ := io.ReadAll(reader); !bytes.Equal(whole, changed) {
-		t.Errorf("a changed file was sent as it had been: %q", whole)
-	}
+	// So is one that was built again and not compressed again.
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(filepath.Join(files, "app.wasm.br"), old, old)
+	plain("/app.wasm", "Accept-Encoding", "br")
 }

@@ -72,4 +72,7 @@ else
     echo "skipping counter-go: needs tinygo and wasm-tools" >&2
 fi
 
+# Everything compressed, for the servers to send to whoever can read that.
+cargo run --quiet --release --locked --manifest-path pack/Cargo.toml -- dist
+
 ls -l dist

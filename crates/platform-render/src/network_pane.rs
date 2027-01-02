@@ -148,7 +148,7 @@ fn compare(a: &Exchange, b: &Exchange, column: Column) -> Ordering {
         Column::Status => status(a).cmp(&status(b)),
         Column::Type => type_text(a).cmp(type_text(b)),
         Column::Initiator => a.initiator.name().cmp(b.initiator.name()),
-        Column::Size => a.received.cmp(&b.received),
+        Column::Size => a.transferred().cmp(&b.transferred()),
         Column::Time => a.took.cmp(&b.took),
     }
 }
@@ -607,7 +607,7 @@ impl DevTools {
         };
         let size = match exchange.progress {
             Progress::Unobserved | Progress::Refused(_) => String::new(),
-            _ => size_text(exchange.received),
+            _ => size_text(exchange.transferred()),
         };
         // Where in the log's time this request lies: the wait for its
         // answer, then the answer's body arriving.
@@ -821,7 +821,10 @@ impl DevTools {
                     theme,
                 ))
                 .child(fact("sent", size_text(exchange.request_size), theme))
-                .child(fact("received", size_text(exchange.received), theme))
+                .child(fact("received", size_text(exchange.transferred()), theme))
+                .when(exchange.transferred() != exchange.received, |list| {
+                    list.child(fact("unpacked", size_text(exchange.received), theme))
+                })
                 .child(fact(
                     "state",
                     match &exchange.progress {
@@ -883,7 +886,7 @@ impl DevTools {
             (_, None) => now.max(exchange.started),
         };
         let span = rows.iter().map(ends).max().unwrap_or_default();
-        let received: u64 = rows.iter().map(|exchange| exchange.received).sum();
+        let received: u64 = rows.iter().map(Exchange::transferred).sum();
         let errors = rows.iter().filter(|exchange| exchange.is_error()).count();
         let mut summary = match rows.len() == total {
             true => format!("{total} requests"),
@@ -978,11 +981,11 @@ mod tests {
         log.finished(probe);
         let data = log.begin(ask(Initiator::App, "GET", "https://a.example/api/items"));
         log.answered(data, 200, json.clone());
-        log.received(data, &[0; 3000]);
+        log.received(data, &[0; 3000], 3000);
         log.finished(data);
         let missing = log.begin(ask(Initiator::App, "POST", "https://a.example/api/gone"));
         log.answered(missing, 404, json);
-        log.received(missing, &[0; 20]);
+        log.received(missing, &[0; 20], 20);
         log.finished(missing);
         log.refused(
             ask(Initiator::App, "GET", "https://b.example/"),

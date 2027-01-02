@@ -8,6 +8,9 @@ use std::time::Duration;
 
 use platform_host::document::Format;
 use platform_render::network::{Asked, ExchangeId, Initiator, NetworkLog, Recorded};
+use ureq::http::Method;
+
+use crate::unpack;
 
 /// An app may be any size: what it is made of is not the browser's to
 /// ration. What bounds it is the memory of the machine.
@@ -59,7 +62,8 @@ fn ask(
     let request = match method {
         "HEAD" => agent.head(url),
         _ => agent.get(url),
-    };
+    }
+    .header("accept-encoding", unpack::ACCEPTED);
     match request.call() {
         Ok(response) => {
             log.answered(
@@ -106,20 +110,17 @@ fn fetch_app(url: &str, log: &NetworkLog) -> Result<Content, ureq::Error> {
         log.finished(id);
         return Ok(Content::Page);
     };
-    let body = response.into_body().into_with_config();
+    // Whoever reads a document says when it is too much; a server may send
+    // for as long as it likes.
+    let body = unpack::body(response, &Method::GET, ANY_SIZE);
+    let mut body = Recorded::new(body, log.clone(), id);
     Ok(match platform {
         Platform::App => {
-            let reader = body.limit(ANY_SIZE).reader();
             let mut bytes = Vec::new();
-            Recorded::new(reader, log.clone(), id).read_to_end(&mut bytes)?;
+            body.read_to_end(&mut bytes)?;
             Content::App(bytes)
         }
-        // Whoever reads the document says when it is too much; a server
-        // may send for as long as it likes.
-        Platform::Document(format) => {
-            let reader = body.limit(u64::MAX).reader();
-            Content::Document(format, Box::new(Recorded::new(reader, log.clone(), id)))
-        }
+        Platform::Document(format) => Content::Document(format, Box::new(body)),
     })
 }
 
@@ -143,9 +144,9 @@ pub fn component(url: &str, log: &NetworkLog) -> Result<Vec<u8>, String> {
             false => format!("the server answered {}", response.status().as_u16()),
         });
     }
-    let body = response.into_body().into_with_config();
+    let body = unpack::body(response, &Method::GET, ANY_SIZE);
     let mut bytes = Vec::new();
-    Recorded::new(body.limit(ANY_SIZE).reader(), log.clone(), id)
+    Recorded::new(body, log.clone(), id)
         .read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
     Ok(bytes)
@@ -181,6 +182,7 @@ mod tests {
     use platform_render::network::Progress;
 
     use super::*;
+    use crate::unpack::tests::BROTLI;
 
     #[test]
     fn recognises_the_platform_media_types() {
@@ -219,7 +221,17 @@ mod tests {
                 let request = String::from_utf8_lossy(&request);
                 let mut words = request.split_whitespace();
                 let (method, path) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+                let asked_for = request.to_lowercase();
+                let coding = if asked_for.contains("accept-encoding: br, gzip\r\n")
+                    && path.ends_with("-small")
+                {
+                    "Content-Encoding: br\r\n"
+                } else {
+                    ""
+                };
                 let (content_type, body): (&str, &[u8]) = match path {
+                    "/app-small" => ("application/wasm", BROTLI),
+                    "/document-small" => ("text/vnd.browser.document", BROTLI),
                     "/app" => ("application/wasm", b"\0asm-ish"),
                     "/document" => ("text/vnd.browser.document", b"document 1"),
                     "/missing" => ("application/wasm", b""),
@@ -231,7 +243,7 @@ mod tests {
                     "200 OK"
                 };
                 let head = format!(
-                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\n{coding}Content-Length: {}\r\nConnection: close\r\n\r\n",
                     body.len()
                 );
                 let _ = stream.write_all(head.as_bytes());
@@ -241,6 +253,39 @@ mod tests {
             }
         });
         base
+    }
+
+    #[test]
+    fn what_is_sent_compressed_is_unpacked_and_its_size_on_the_network_recorded() {
+        let base = serve();
+        let log = NetworkLog::default();
+        let whole = vec![b'a'; 3000];
+        assert!(
+            matches!(fetch(&format!("{base}/app-small"), &log), Content::App(bytes) if bytes == whole)
+        );
+        assert!(component(&format!("{base}/app-small"), &log).unwrap() == whole);
+        match fetch(&format!("{base}/document-small"), &log) {
+            Content::Document(Format::Text, mut body) => {
+                let mut bytes = Vec::new();
+                body.read_to_end(&mut bytes).unwrap();
+                assert!(bytes == whole);
+            }
+            _ => panic!("expected a document"),
+        }
+        let downloads: Vec<_> = log
+            .exchanges()
+            .into_iter()
+            .filter(|exchange| exchange.method == "GET")
+            .collect();
+        assert_eq!(downloads.len(), 3);
+        for download in downloads {
+            assert_eq!(download.progress, Progress::Finished);
+            assert_eq!(download.received, 3000);
+            assert_eq!(download.transferred(), BROTLI.len() as u64);
+            // The log shows how it was sent.
+            let headers = download.answer.unwrap().headers;
+            assert!(headers.contains(&("content-encoding".into(), "br".into())));
+        }
     }
 
     #[test]

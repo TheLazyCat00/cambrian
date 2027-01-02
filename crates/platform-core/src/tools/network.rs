@@ -82,6 +82,9 @@ pub struct Exchange {
     /// The start of the body received, and how much has come in all.
     pub body: Vec<u8>,
     pub received: u64,
+    /// How much of the network that took, where it is known: less than
+    /// `received` if the answer was sent compressed.
+    pub crossed: Option<u64>,
     /// How long it took from being sent, once it is over.
     pub took: Option<Duration>,
 }
@@ -94,6 +97,11 @@ impl Exchange {
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))?;
         Some(value.split(';').next().unwrap_or("").trim())
+    }
+
+    /// How much of the network the answer's body took, as far as is known.
+    pub fn transferred(&self) -> u64 {
+        self.crossed.unwrap_or(self.received)
     }
 
     /// Whether it went wrong: not made, refused, or answered with an error.
@@ -202,6 +210,7 @@ impl Record {
             answer: None,
             body: Vec::new(),
             received: 0,
+            crossed: None,
             took: over.then_some(Duration::ZERO),
         });
         id
@@ -242,6 +251,14 @@ impl Record {
             exchange
                 .body
                 .extend_from_slice(&bytes[..bytes.len().min(room)]);
+        });
+    }
+
+    /// The answer's body has taken `bytes` of the network so far, which
+    /// is not what was received if it is sent compressed.
+    pub fn crossed(&mut self, id: ExchangeId, bytes: u64) {
+        self.update(Duration::ZERO, id, |exchange, _| {
+            exchange.crossed = Some(bytes);
         });
     }
 
@@ -308,6 +325,7 @@ mod tests {
         assert_eq!(kept.took, Some(ms(40)));
         assert_eq!(kept.progress, Progress::Finished);
         assert_eq!((kept.received, kept.body.as_slice()), (4, &b"nope"[..]));
+        assert_eq!(kept.transferred(), 4);
         assert_eq!(kept.media_type(), Some("text/plain"));
         assert_eq!(kept.name(), "b?c");
         assert!(kept.is_error());

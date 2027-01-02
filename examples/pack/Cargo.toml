@@ -1,0 +1,13 @@
+[package]
+name = "pack"
+description = "Compresses a folder of files with Brotli, for a server to send."
+edition = "2024"
+version = "0.0.1"
+license = "Apache-2.0"
+publish = false
+
+# Built on its own, not as part of the browser's workspace.
+[workspace]
+
+[dependencies]
+brotli = "8"

@@ -15,7 +15,8 @@ pub struct Speed {
     pub name: &'static str,
     /// How it is named where it is shown.
     pub label: &'static str,
-    /// How much of an answer is let through each second.
+    /// How much of an answer is let through each second, as it was sent:
+    /// one that is compressed arrives sooner.
     pub bytes_per_second: u64,
     /// How long after it is asked a request is sent.
     pub latency: Duration,
@@ -56,7 +57,7 @@ impl Speed {
     }
 
     /// How much longer to wait before handing on an answer of which
-    /// `passed` bytes have been read, `elapsed` after it began to arrive.
+    /// `passed` bytes have crossed the network, `elapsed` after it began to arrive.
     /// Nothing, if the network itself was slower than this.
     pub fn wait(&self, passed: u64, elapsed: Duration) -> Duration {
         let micros = u128::from(passed) * 1_000_000 / u128::from(self.bytes_per_second.max(1));

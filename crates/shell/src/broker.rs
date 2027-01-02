@@ -5,12 +5,16 @@
 //! web, so each request is checked against the origin the browser itself
 //! recorded for that process, never against anything the process says.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use platform_host::storage::Storage;
 use platform_host::{Method, Request, Response};
-use platform_render::network::{Asked, Initiator, NetworkLog};
+use platform_render::network::{Asked, Initiator, NetworkLog, Recorded};
+use ureq::http::header;
+
+use crate::unpack;
 
 // Not every program built with this file follows links.
 #[allow(unused_imports)]
@@ -23,8 +27,10 @@ const MAX_HEADERS: usize = 100;
 
 /// Headers the browser sets itself, or that would change whose request this is.
 fn is_reserved(name: &str) -> bool {
-    const RESERVED: [&str; 9] = [
+    const RESERVED: [&str; 10] = [
         "host",
+        // The browser unpacks what comes, so it says what it can unpack.
+        "accept-encoding",
         "content-length",
         "transfer-encoding",
         "connection",
@@ -81,7 +87,10 @@ pub fn fetch(origin: &str, request: Request, log: &NetworkLog) -> Result<Respons
     };
     let uri = resolve(origin, &request.url).map_err(|why| refuse(request.headers.clone(), why))?;
     let url = uri.to_string();
-    let mut builder = ureq::http::Request::builder().method(method).uri(uri);
+    let mut builder = ureq::http::Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("accept-encoding", unpack::ACCEPTED);
     // The headers the browser passes on: the app's, less the reserved ones.
     let mut sent = Vec::new();
     for (name, value) in request.headers.iter().take(MAX_HEADERS) {
@@ -114,33 +123,37 @@ pub fn fetch(origin: &str, request: Request, log: &NetworkLog) -> Result<Respons
         .http_status_as_error(false)
         .build()
         .into();
-    let speed = log.speed();
     log.leave();
-    let mut response = agent
+    let asked_with = request.method().clone();
+    let response = agent
         .run(request)
         .map_err(|error| fail(error.to_string()))?;
     // The log is the user's, and shows the answer whole; the app is not
     // shown everything in it.
     let status = response.status().as_u16();
     log.answered(id, status, headers_of(response.headers()));
-    let arriving = std::time::Instant::now();
     let headers = response
         .headers()
         .iter()
-        // Cookies the server sets are not the app's to read.
-        .filter(|(name, _)| *name != "set-cookie")
+        // Cookies the server sets are not the app's to read, and how the
+        // body was sent does not describe the one the app is handed.
+        .filter(|(name, _)| {
+            ![
+                header::SET_COOKIE,
+                header::CONTENT_ENCODING,
+                header::CONTENT_LENGTH,
+            ]
+            .contains(name)
+        })
         .take(MAX_HEADERS)
         .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
         .collect();
-    let body = response
-        .body_mut()
-        .with_config()
-        .limit(MAX_RESPONSE)
-        .read_to_vec()
-        .map_err(|error| fail(error.to_string()))?;
-    log.pace(speed, body.len() as u64, arriving);
-    log.received(id, &body);
-    log.finished(id);
+    let arriving = unpack::body(response, &asked_with, MAX_RESPONSE);
+    let mut body = Vec::new();
+    // Writes down how it ended, well or not.
+    Recorded::new(arriving, log.clone(), id)
+        .read_to_end(&mut body)
+        .map_err(|error| error.to_string())?;
     Ok(Response {
         status,
         headers,
@@ -335,6 +348,59 @@ mod tests {
             matches!(refused.progress, Progress::Refused(_)),
             "{refused:?}"
         );
+    }
+
+    #[test]
+    fn an_app_is_handed_an_answer_unpacked_whatever_it_asked_for() {
+        use std::io::Write as _;
+
+        use crate::unpack::tests::BROTLI;
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            // The second is asked with HEAD: no body, but the same headers.
+            for body in [BROTLI, b""] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = Vec::new();
+                let mut buffer = [0; 1024];
+                while !request.ends_with(b"\r\n\r\n") {
+                    let read = stream.read(&mut buffer).unwrap();
+                    assert!(read > 0);
+                    request.extend_from_slice(&buffer[..read]);
+                }
+                asked.push(String::from_utf8(request).unwrap().to_lowercase());
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    BROTLI.len()
+                );
+                stream.write_all(head.as_bytes()).unwrap();
+                stream.write_all(body).unwrap();
+            }
+            asked
+        });
+        let log = NetworkLog::default();
+        for (method, size) in [(Method::Get, 3000), (Method::Head, 0)] {
+            let request = Request {
+                method,
+                url: "/data".into(),
+                headers: vec![("Accept-Encoding".into(), "zstd".into())],
+                body: None,
+            };
+            let response = fetch(&origin, request, &log).unwrap();
+            assert!(response.body == vec![b'a'; size]);
+            // They describe what was sent, not what the app is handed.
+            let told = |(name, _): &(String, String)| name.starts_with("content-");
+            assert!(!response.headers.iter().any(told), "{:?}", response.headers);
+        }
+        for asked in served.join().unwrap() {
+            assert_eq!(asked.matches("accept-encoding: ").count(), 1, "{asked}");
+            assert!(asked.contains("accept-encoding: br, gzip\r\n"), "{asked}");
+        }
+        let seen = log.exchanges();
+        assert_eq!(seen[0].transferred(), BROTLI.len() as u64);
+        assert_eq!(seen[0].received, 3000);
     }
 
     #[test]

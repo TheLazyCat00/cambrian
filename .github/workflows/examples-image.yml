@@ -50,6 +50,9 @@ jobs:
         with:
           name: examples-dist
           path: examples/dist
+      # Unpacking the artifact dates the files as they come. The server sends
+      # a compressed file only if it is not older than what it was made from.
+      - run: find examples/dist -name '*.br' -exec touch {} +
       - uses: docker/login-action@v3
         with:
           registry: harbor.floret.dev

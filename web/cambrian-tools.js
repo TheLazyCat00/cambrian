@@ -225,7 +225,7 @@ class Tools {
         make('span', 'cambrian-tools-mark', String(outcome)),
         request.progress === 'receiving' ? make('span', 'cambrian-tools-mark cambrian-tools-arriving', 'still arriving') : '',
         make('span', 'cambrian-tools-faint', request.type ?? ''),
-        make('span', 'cambrian-tools-faint', size(request.received)),
+        make('span', 'cambrian-tools-faint', size(request.crossed ?? request.received)),
         make('span', 'cambrian-tools-faint', took),
         make('span', 'cambrian-tools-faint', `for ${request.who === 'navigation' ? 'the page' : `the ${request.who}`}`),
       );
@@ -362,7 +362,8 @@ class Tools {
     if (arriving) fact('state', 'still arriving: the server keeps this answer open and adds to it. What it adds shows at the end of the body below, and one line at a time in the Console.');
     fact('first answer', request.after == null ? null : `${Math.round(request.after * 1000)} ms`);
     fact('took', request.took == null ? null : `${Math.round(request.took * 1000)} ms`);
-    fact('received', size(request.received));
+    fact('received', size(request.crossed));
+    if (request.crossed !== request.received) fact('unpacked', size(request.received));
     fact('sent headers', headers(request.asked));
     fact('sent body', request.sent);
     fact('answer headers', headers(request.answered));

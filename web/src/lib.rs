@@ -639,6 +639,16 @@ pub unsafe extern "C" fn cambrian_net_received(id: u32, pointer: *mut u8, length
     NETWORK.with(|network| network.borrow_mut().received(u64::from(id), &bytes));
 }
 
+/// An answer's body has taken `bytes` of the network so far.
+#[unsafe(no_mangle)]
+pub extern "C" fn cambrian_net_crossed(id: u32, bytes: f64) {
+    NETWORK.with(|network| {
+        network
+            .borrow_mut()
+            .crossed(u64::from(id), bytes.max(0.0) as u64)
+    });
+}
+
 /// An answer is complete.
 #[unsafe(no_mangle)]
 pub extern "C" fn cambrian_net_finished(id: u32, now: f64) {
@@ -681,6 +691,7 @@ fn listed(exchange: &Exchange, full: bool) -> Value {
         "started": exchange.started.as_secs_f64(),
         "took": exchange.took.map(|took| took.as_secs_f64()),
         "received": exchange.received,
+        "crossed": exchange.crossed,
     });
     if full {
         // A body is shown if it is text, as far as it was kept.

@@ -87,6 +87,8 @@ impl Request {
         }
     }
 
+    /// Adds a header. The browser leaves out those it sets itself, such as
+    /// `Host`, `Content-Length` and `Accept-Encoding`.
     pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.push((name.into(), value.into()));
         self

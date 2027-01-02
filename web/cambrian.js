@@ -341,15 +341,34 @@ class Page {
     // than the network the tools hold the page to.
     const arriving = now();
     let passed = 0;
+    // The browser unpacks a compressed body before it is seen here, so how
+    // much of the network it took is known only from the length the server
+    // gave, and only once it has all come. Until then what is unpacked is
+    // counted, up to that length, to hold it to a slower network. Without a
+    // length it is not known at all, and the tools are not told.
+    const compressed = response.headers.has('content-encoding');
+    const length = compressed ? Number(response.headers.get('content-length')) : 0;
+    const crossed = () => (length ? Math.min(passed, length) : passed);
+    const hold = async (bytes) => {
+      const wait = wasm.cambrian_net_wait(bytes, now() - arriving);
+      if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+    };
     const passing = new TransformStream({
       transform: async (piece, onward) => {
         passed += piece.length;
-        const wait = wasm.cambrian_net_wait(passed, now() - arriving);
-        if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+        await hold(crossed());
         wasm.cambrian_net_received(id, ...written(wasm, piece));
+        if (!compressed) wasm.cambrian_net_crossed(id, passed);
         onward.enqueue(piece);
       },
-      flush: finished,
+      flush: async () => {
+        if (length) {
+          // Compressed can be larger, if there is little of it.
+          await hold(length);
+          wasm.cambrian_net_crossed(id, length);
+        }
+        finished();
+      },
     });
     response.body.pipeTo(passing.writable).catch(failed);
     return new Response(passing.readable, { status: response.status, statusText: response.statusText, headers: response.headers });
