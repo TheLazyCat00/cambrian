@@ -798,6 +798,15 @@ fn as_written(event: &Event) -> Value {
             json!({ "tag": "pointer-moved", "val": { "x": at.x, "y": at.y } })
         }
         Event::PointerUp(at) => json!({ "tag": "pointer-up", "val": { "x": at.x, "y": at.y } }),
+        Event::Wheel(by) => json!({ "tag": "wheel", "val": { "x": by.x, "y": by.y } }),
+        Event::KeyDown(press) => json!({ "tag": "key-down", "val": {
+            "key": press.key,
+            "text": press.text,
+            "shift": press.shift,
+            "control": press.control,
+            "alt": press.alt,
+            "command": press.command,
+        } }),
     }
 }
 
@@ -1257,6 +1266,8 @@ impl Page {
             (node.listens_text_changed, "text-changed"),
             (node.listens_resized, "resized"),
             (node.listens_pointer, "pointer"),
+            (node.listens_wheel, "wheel"),
+            (node.listens_keys, "keys"),
         ]
         .into_iter()
         .filter_map(|(listens, name)| listens.then_some(name))

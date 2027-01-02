@@ -20,6 +20,9 @@
 //! type "Your name" "Ada"
 //! resize #3 640 480
 //! press #3 10 20             the pointer goes down, then `move`, `release`
+//! wheel #3 0 120             scrolls by so much
+//! key #3 enter               a key, by the name `wit/ui.wit` has for it, and
+//!                            what is held with it: `control+z`
 //! expect "Count: 1"          the run fails unless the page says this
 //! expect-not "Loading"
 //! ```
@@ -33,8 +36,8 @@ use std::time::Duration;
 
 use crate::tree::Tree;
 use crate::{
-    AppHandle, AppHost, AppUpdate, Event, EventKind, NodeId, NodeKind, Point, ROOT, Request,
-    Response, Role, Size, Starting,
+    AppHandle, AppHost, AppUpdate, Event, EventKind, KeyPress, NodeId, NodeKind, Point, ROOT,
+    Request, Response, Role, Size, Starting,
 };
 
 /// The address an app is said to have come from when none is given.
@@ -189,6 +192,8 @@ impl Script {
             ("press", [node, x, y]) => Step::Send(target(node)?, Event::PointerDown(point(x, y)?)),
             ("move", [node, x, y]) => Step::Send(target(node)?, Event::PointerMoved(point(x, y)?)),
             ("release", [node, x, y]) => Step::Send(target(node)?, Event::PointerUp(point(x, y)?)),
+            ("wheel", [node, x, y]) => Step::Send(target(node)?, Event::Wheel(point(x, y)?)),
+            ("key", [node, (key, _)]) => Step::Send(target(node)?, Event::KeyDown(key_press(key))),
             ("expect", [(text, _)]) => Step::Expect(text.clone()),
             ("expect-not", [(text, _)]) => Step::ExpectNot(text.clone()),
             ("answer", [(address, _), (status, _), file @ ..]) if file.len() <= 1 => {
@@ -216,7 +221,7 @@ impl Script {
             }
             _ => {
                 return Err(format!(
-                    "`{verb}` with {} more words is not something a script does. A line is one of: click NODE; type NODE \"text\"; resize NODE W H; press, move or release NODE X Y; expect \"text\"; expect-not \"text\"; answer ADDRESS STATUS [FILE]; store KEY VALUE",
+                    "`{verb}` with {} more words is not something a script does. A line is one of: click NODE; type NODE \"text\"; resize NODE W H; press, move, release or wheel NODE X Y; key NODE KEY; expect \"text\"; expect-not \"text\"; answer ADDRESS STATUS [FILE]; store KEY VALUE",
                     rest.len()
                 ));
             }
@@ -297,6 +302,38 @@ fn in_order(tree: &Tree) -> Vec<NodeId> {
     nodes
 }
 
+/// The press of the key called `key`, after the keys held with it, as in
+/// `control+shift+z`. It types what the browser says it does: a space, or the
+/// name if that is one character, and nothing with control or command.
+fn key_press(key: &str) -> KeyPress {
+    let mut press = KeyPress {
+        key: key.to_owned(),
+        text: None,
+        shift: false,
+        control: false,
+        alt: false,
+        command: false,
+    };
+    while let Some((held, rest)) = press.key.split_once('+') {
+        match held {
+            "shift" => press.shift = true,
+            "control" => press.control = true,
+            "alt" => press.alt = true,
+            "command" => press.command = true,
+            _ => break,
+        }
+        press.key = rest.to_owned();
+    }
+    if !press.control && !press.command {
+        press.text = match press.key.as_str() {
+            "space" => Some(" ".to_owned()),
+            key if key.chars().count() == 1 => Some(key.to_owned()),
+            _ => None,
+        };
+    }
+    press
+}
+
 /// The node a step is for: the one numbered, or the first that says the
 /// words, or is around something that says them, and listens for `kind`.
 /// As in the browser, an event goes only to a node that asked for it.
@@ -306,6 +343,8 @@ pub fn find(tree: &Tree, target: &Target, kind: EventKind) -> Result<NodeId, Str
         EventKind::TextChanged => "typing",
         EventKind::Resized => "its size",
         EventKind::Pointer => "the pointer",
+        EventKind::Wheel => "the wheel",
+        EventKind::Keys => "keys",
     };
     match target {
         Target::Number(id) => match tree.node(*id) {
@@ -760,5 +799,22 @@ mod tests {
             page_text(&tree),
             "  box #0\n    box #1 [button] labelled \"Add one\"\n      text #2 \"+\"\n    text-input #3\n"
         );
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+
+    #[test]
+    fn a_key_step_names_a_key_and_what_is_held_with_it() {
+        let typed = |key| key_press(key).text;
+        assert_eq!(typed("z").as_deref(), Some("z"));
+        assert_eq!(typed("space").as_deref(), Some(" "));
+        assert_eq!(typed("+").as_deref(), Some("+"));
+        assert_eq!(typed("enter"), None);
+        let press = key_press("control+shift+z");
+        assert!(press.control && press.shift && !press.alt && !press.command);
+        assert_eq!((press.key.as_str(), press.text), ("z", None));
     }
 }

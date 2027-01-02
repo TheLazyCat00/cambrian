@@ -131,6 +131,9 @@ impl Entry {
             Event::PointerUp(at) => format!("pointer-up at {}, {}", at.x, at.y),
             // Where it moved to is left out, so that a drag is one line.
             Event::PointerMoved(_) => "pointer-moved".to_owned(),
+            Event::Wheel(_) => "wheel".to_owned(),
+            // Which key is left out: it may be part of something secret.
+            Event::KeyDown(_) => "key-down".to_owned(),
         };
         Self::new(Kind::Event, format!("→ node {node}: {what}"))
     }

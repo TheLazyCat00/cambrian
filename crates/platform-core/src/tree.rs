@@ -98,6 +98,8 @@ pub struct Node {
     pub listens_text_changed: bool,
     pub listens_resized: bool,
     pub listens_pointer: bool,
+    pub listens_wheel: bool,
+    pub listens_keys: bool,
     parent: Option<NodeId>,
 }
 
@@ -118,6 +120,8 @@ impl Node {
             listens_text_changed: false,
             listens_resized: false,
             listens_pointer: false,
+            listens_wheel: false,
+            listens_keys: false,
             parent: None,
         }
     }
@@ -190,6 +194,8 @@ pub fn kind_of(event: &crate::Event) -> EventKind {
         Event::TextChanged(_) => EventKind::TextChanged,
         Event::Resized(_) => EventKind::Resized,
         Event::PointerDown(_) | Event::PointerMoved(_) | Event::PointerUp(_) => EventKind::Pointer,
+        Event::Wheel(_) => EventKind::Wheel,
+        Event::KeyDown(_) => EventKind::Keys,
     }
 }
 
@@ -227,6 +233,8 @@ impl Tree {
             EventKind::TextChanged => node.listens_text_changed,
             EventKind::Resized => node.listens_resized,
             EventKind::Pointer => node.listens_pointer,
+            EventKind::Wheel => node.listens_wheel,
+            EventKind::Keys => node.listens_keys,
         })
     }
 
@@ -377,6 +385,8 @@ impl Tree {
             EventKind::TextChanged => node.listens_text_changed = on,
             EventKind::Resized => node.listens_resized = on,
             EventKind::Pointer => node.listens_pointer = on,
+            EventKind::Wheel => node.listens_wheel = on,
+            EventKind::Keys => node.listens_keys = on,
         }
         Ok(())
     }

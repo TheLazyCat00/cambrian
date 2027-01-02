@@ -942,6 +942,8 @@ impl Reader {
                         "text-changed" => EventKind::TextChanged,
                         "resized" => EventKind::Resized,
                         "pointer" => EventKind::Pointer,
+                        "wheel" => EventKind::Wheel,
+                        "keys" => EventKind::Keys,
                         _ => return Err(format!("`{kind}` is not an event to listen for")),
                     };
                     if !header.listens.contains(&kind) {

@@ -43,6 +43,8 @@ mod element;
 mod reconcile;
 
 #[doc(hidden)]
+// The generated `on-event` takes every field of an event on its own.
+#[allow(clippy::too_many_arguments)]
 pub mod bindings {
     wit_bindgen::generate!({
         world: "app",
@@ -56,8 +58,8 @@ pub mod bindings {
 pub use bindings::browser::ui::http::{Method, Request, Response};
 pub use bindings::browser::ui::types::{
     Align, Animation, Color, Cursor, Direction, DrawCommand, Edges, Event, EventKind, FilledPath,
-    InteractionState, Justify, Keyframe, Length, NodeKind, PathSegment, Point, Rectangle, Role,
-    Semantics, Size, StrokedPath, StyleProp, TextAlign, TextLine,
+    InteractionState, Justify, KeyPress, Keyframe, Length, NodeKind, PathSegment, Point, Rectangle,
+    Role, Semantics, Size, StrokedPath, StyleProp, TextAlign, TextLine,
 };
 pub use draw::{Drawing, Path, Pointer, pt};
 pub use element::{

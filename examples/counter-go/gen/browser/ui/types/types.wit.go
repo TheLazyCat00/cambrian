@@ -865,6 +865,9 @@ func (self *StyleProp) Padding() *Edges {
 }
 
 // StylePropMargin returns a [StyleProp] of case "margin".
+//
+// A negative side draws what is around the node closer, so that
+// nodes can overlap.
 func StylePropMargin(data Edges) StyleProp {
 	return cm.New[StyleProp](14, data)
 }
@@ -1244,7 +1247,9 @@ type Semantics struct {
 //		click,
 //		text-changed,
 //		resized,
-//		pointer
+//		pointer,
+//		wheel,
+//		keys
 //	}
 type EventKind uint8
 
@@ -1252,19 +1257,31 @@ const (
 	EventKindClick EventKind = iota
 	EventKindTextChanged
 
-	// `resized` events. Only surfaces report their size so far.
+	// `resized` events, of a surface or a box.
 	EventKindResized
 
-	// `pointer-down`, `pointer-moved` and `pointer-up` events. Only
-	// surfaces report them so far.
+	// `pointer-down`, `pointer-moved` and `pointer-up` events, of a
+	// surface or a box. They reach a box also where the pointer is over
+	// something inside it, and what is there hears its `click` as well. A
+	// drag that begins in the node selects no text.
 	EventKindPointer
+
+	// `wheel` events, of a surface or a box.
+	EventKindWheel
+
+	// `key-down` events: the keys pressed while the keyboard is in the
+	// node, or nowhere in the page. Of the nodes around where it is, the
+	// innermost that listens is told.
+	EventKindKeys
 )
 
-var _EventKindStrings = [4]string{
+var _EventKindStrings = [6]string{
 	"click",
 	"text-changed",
 	"resized",
 	"pointer",
+	"wheel",
+	"keys",
 }
 
 // String implements [fmt.Stringer], returning the enum case name of e.
@@ -1285,6 +1302,37 @@ func (e *EventKind) UnmarshalText(text []byte) error {
 
 var _EventKindUnmarshalCase = cm.CaseUnmarshaler[EventKind](_EventKindStrings[:])
 
+// KeyPress represents the record "browser:ui/types@0.1.0#key-press".
+//
+// A key that was pressed. The browser keeps the tab key, and the keys a
+// text input edits with or a node is pressed with. Its own shortcuts work as
+// ever, and an app may hear of their keys as well.
+//
+//	record key-press {
+//		key: string,
+//		text: option<string>,
+//		shift: bool,
+//		control: bool,
+//		alt: bool,
+//		command: bool,
+//	}
+type KeyPress struct {
+	_ cm.HostLayout `json:"-"`
+	// What the key is called: `a`, `1`, `enter`, `escape`, `space`,
+	// `backspace`, `delete`, `left`, `right`, `up`, `down`, `home`,
+	// `end`, `pageup`, `pagedown`.
+	Key string `json:"key"`
+
+	// What it types, if it types anything.
+	Text    cm.Option[string] `json:"text"`
+	Shift   bool              `json:"shift"`
+	Control bool              `json:"control"`
+	Alt     bool              `json:"alt"`
+
+	// The command key of a Mac, or the Windows key.
+	Command bool `json:"command"`
+}
+
 // Event represents the variant "browser:ui/types@0.1.0#event".
 //
 //	variant event {
@@ -1294,8 +1342,10 @@ var _EventKindUnmarshalCase = cm.CaseUnmarshaler[EventKind](_EventKindStrings[:]
 //		pointer-down(point),
 //		pointer-moved(point),
 //		pointer-up(point),
+//		wheel(point),
+//		key-down(key-press),
 //	}
-type Event cm.Variant[uint8, string, string]
+type Event cm.Variant[uint8, KeyPressShape, KeyPress]
 
 // EventClick returns a [Event] of case "click".
 func EventClick() Event {
@@ -1370,13 +1420,38 @@ func (self *Event) PointerUp() *Point {
 	return cm.Case[Point](self, 5)
 }
 
-var _EventStrings = [6]string{
+// EventWheel returns a [Event] of case "wheel".
+//
+// The wheel or touchpad scrolled by this much, in pixels: down and
+// to the right are positive.
+func EventWheel(data Point) Event {
+	return cm.New[Event](6, data)
+}
+
+// Wheel returns a non-nil *[Point] if [Event] represents the variant case "wheel".
+func (self *Event) Wheel() *Point {
+	return cm.Case[Point](self, 6)
+}
+
+// EventKeyDown returns a [Event] of case "key-down".
+func EventKeyDown(data KeyPress) Event {
+	return cm.New[Event](7, data)
+}
+
+// KeyDown returns a non-nil *[KeyPress] if [Event] represents the variant case "key-down".
+func (self *Event) KeyDown() *KeyPress {
+	return cm.Case[KeyPress](self, 7)
+}
+
+var _EventStrings = [8]string{
 	"click",
 	"text-changed",
 	"resized",
 	"pointer-down",
 	"pointer-moved",
 	"pointer-up",
+	"wheel",
+	"key-down",
 }
 
 // String implements [fmt.Stringer], returning the variant case name of v.

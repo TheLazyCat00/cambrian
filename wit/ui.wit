@@ -208,6 +208,8 @@ interface types {
         max-width(length),
         max-height(length),
         padding(edges),
+        /// A negative side draws what is around the node closer, so that
+        /// nodes can overlap.
         margin(edges),
         background(color),
         border-width(f32),
@@ -286,11 +288,36 @@ interface types {
     enum event-kind {
         click,
         text-changed,
-        /// `resized` events. Only surfaces report their size so far.
+        /// `resized` events, of a surface or a box.
         resized,
-        /// `pointer-down`, `pointer-moved` and `pointer-up` events. Only
-        /// surfaces report them so far.
+        /// `pointer-down`, `pointer-moved` and `pointer-up` events, of a
+        /// surface or a box. They reach a box also where the pointer is over
+        /// something inside it, and what is there hears its `click` as well. A
+        /// drag that begins in the node selects no text.
         pointer,
+        /// `wheel` events, of a surface or a box.
+        wheel,
+        /// `key-down` events: the keys pressed while the keyboard is in the
+        /// node, or nowhere in the page. Of the nodes around where it is, the
+        /// innermost that listens is told.
+        keys,
+    }
+
+    /// A key that was pressed. The browser keeps the tab key, and the keys a
+    /// text input edits with or a node is pressed with. Its own shortcuts work as
+    /// ever, and an app may hear of their keys as well.
+    record key-press {
+        /// What the key is called: `a`, `1`, `enter`, `escape`, `space`,
+        /// `backspace`, `delete`, `left`, `right`, `up`, `down`, `home`,
+        /// `end`, `pageup`, `pagedown`.
+        key: string,
+        /// What it types, if it types anything.
+        text: option<string>,
+        shift: bool,
+        control: bool,
+        alt: bool,
+        /// The command key of a Mac, or the Windows key.
+        command: bool,
     }
 
     variant event {
@@ -307,6 +334,10 @@ interface types {
         pointer-moved(point),
         /// The main button was released with the pointer here.
         pointer-up(point),
+        /// The wheel or touchpad scrolled by this much, in pixels: down and
+        /// to the right are positive.
+        wheel(point),
+        key-down(key-press),
     }
 }
 

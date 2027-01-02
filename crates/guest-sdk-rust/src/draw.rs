@@ -9,7 +9,7 @@ pub fn pt(x: f32, y: f32) -> Point {
     Point { x, y }
 }
 
-/// What the pointer did in a surface, and where.
+/// What the pointer did in a surface or a box, and where.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Pointer {
     /// The main button was pressed.

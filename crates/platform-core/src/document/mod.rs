@@ -504,7 +504,7 @@ column gap=12 padding=8,16 {
 
     #[test]
     fn the_app_a_document_names_survives_being_compiled() {
-        let page = "document 1\napp counter.wasm start=first-use\n\"Add\" listens=click,pointer\n";
+        let page = "document 1\napp counter.wasm start=first-use\n\"Add\" listens=click,pointer,wheel,keys\n";
         let named = AppLine {
             url: "counter.wasm".into(),
             start: Start::FirstUse,
@@ -521,9 +521,11 @@ column gap=12 padding=8,16 {
                 node.listens_click,
                 node.listens_pointer,
                 node.listens_resized,
+                node.listens_wheel,
+                node.listens_keys,
             )
         };
-        assert_eq!(listens(&a), (true, true, false));
+        assert_eq!(listens(&a), (true, true, false, true, true));
         assert_eq!(listens(&a), listens(&b));
 
         // The app is known before the page's first node is given.

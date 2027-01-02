@@ -87,7 +87,7 @@ A page opened in another browser has a smaller set of the same tools (Tree, Cons
   - something that can be pressed, a field or an image with nothing to call it: no label, and for what can be pressed no text inside either;
   - something that listens for clicks and has no role, so that it is not said to be a button;
   - text too close in colour to what is behind it: less than 4.5 to 1, or 3 to 1 for text of 24 pixels or more (or bold of 18.66 or more). The colours are worked out from the styles of the node and what it is inside, with each background's and the text's transparency; what a surface draws behind or as text is not looked at;
-  - a surface that hears the pointer and nothing a keyboard does.
+  - a surface or a box that hears the pointer and nothing a keyboard does.
 
   *Only what is wrong* leaves the rest out. *Show the tab order on the page* numbers every node the tab key stops at, in the order it reaches them, over the page (`--tab-order` on the command line).
 - **Security**: what holds the page in, in five parts. *Origin* is the one the browser recorded for the page. *Where it runs* names the process and how many of the origin's pages share it, and says whether the operating system is confining it: the browser asks the system about that process each time the pane is drawn, and says so in red if the system does not say that it is. (A process that the system cannot confine refuses to run an app, so that should not be seen.) *What it is allowed* is the rules an app, or a document, is under. *What it was refused* lists each request the browser would not make, newest first, with the rule that refused it (another origin, a header only a browser may set, more requests at once than an origin may have, a fault set in Faults), and why the app was stopped if it was. *How near it is to what it may have* sets what the browser has counted against each limit, nearest first, with a bar that turns amber at half and red at nine tenths: memory, the time and the work of the costliest of the last calls, the page's nodes, the origin's store, and requests waiting at once.
@@ -108,6 +108,8 @@ Four things reach outside the window:
   type "Your name" "Ada"
   resize #3 640 480
   press #3 10 20                  # the pointer goes down; then `move` and `release`
+  wheel #3 0 120                  # scrolls by so many pixels, right and down
+  key #3 enter                    # a key, by the name `wit/ui.wit` has for it; `control+z` holds another
   expect "Count: 1"               # the run fails unless the page says this
   expect-not "Loading"
   ```

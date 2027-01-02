@@ -10,7 +10,7 @@ Everything an app can do is in one file. It has three parts.
 
 The rules of the interface:
 
-- **Write-only.** Nothing reads layout, style or the tree back. An app cannot ask how big something is, with one exception: a surface is told its size by an event.
+- **Write-only.** Nothing reads layout, style or the tree back. An app cannot ask how big something is, with one exception: a surface or a box that listens for it is told its size by an event.
 - **Batched.** Changes take effect together at `commit`, never one by one.
 - **Typed styles.** A style is a list of typed values on a node. There are no selectors and no cascade.
 - **States are data.** How a node looks while hovered or pressed is declared once; the browser applies it without calling the app.
@@ -192,4 +192,4 @@ The SDK is compiled into the app. The browser does not know or care that it was 
 
 ## Surfaces
 
-For things the node kinds cannot express (a chart, a game board), a `surface` node takes a *drawing*: a list of rectangles, filled and stroked paths, and lines of text. The browser draws the list and clips it to the node. The app never gets pixels or a GPU handle, and it learns the surface's size and pointer movement only through `resized` and `pointer` events.
+For things the node kinds cannot express (a chart, a game board), a `surface` node takes a *drawing*: a list of rectangles, filled and stroked paths, and lines of text. The browser draws the list and clips it to the node. The app never gets pixels or a GPU handle, and it learns the surface's size and pointer movement only through `resized` and `pointer` events. A box can listen for both as well, and both kinds of node can listen for `wheel` and `keys`.

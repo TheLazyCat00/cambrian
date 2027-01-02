@@ -169,7 +169,7 @@ fn the_rust_counter_counts() {
 
 #[test]
 fn the_sketch_pad_draws_what_the_pointer_does() {
-    use platform_host::{DrawCommand, Point, Size};
+    use platform_host::{DrawCommand, KeyPress, Point, Size};
 
     let bytes = build("examples/sketch-rs", "sketch_rs.wasm");
     let mut sketch = Running::start(bytes, "http://localhost/sketch-rs.wasm");
@@ -179,6 +179,7 @@ fn the_sketch_pad_draws_what_the_pointer_does() {
     assert_eq!(surface.kind, platform_host::NodeKind::Surface);
     assert_eq!(surface.semantics.as_ref().unwrap().role, Role::Image);
     assert!(surface.listens_resized && surface.listens_pointer);
+    assert!(surface.listens_wheel);
     // It does not know its size yet, so it has drawn nothing.
     assert!(surface.drawing.is_empty());
 
@@ -225,7 +226,7 @@ fn the_sketch_pad_draws_what_the_pointer_does() {
         panic!("{:?}", drawing.last());
     };
     assert_eq!(stroke.segments.len(), 3);
-    assert_eq!(sketch.texts(), ["1 stroke", "Clear"]);
+    assert_eq!(sketch.texts(), ["Pen 4 px", "1 stroke", "Clear"]);
 
     let clear = sketch
         .nodes()
@@ -241,7 +242,50 @@ fn the_sketch_pad_draws_what_the_pointer_does() {
     sketch.app.send_event(clear, Event::Click);
     sketch.commit();
     assert_eq!(strokes(&sketch), 0);
-    assert_eq!(sketch.texts(), ["0 strokes", "Clear"]);
+    assert_eq!(sketch.texts(), ["Pen 4 px", "0 strokes", "Clear"]);
+
+    // Scrolling up makes the pen wider, and the next stroke is that wide.
+    sketch.app.send_event(pad, Event::Wheel(at(0.0, -60.0)));
+    sketch.commit();
+    assert_eq!(sketch.texts()[0], "Pen 7 px");
+    for event in [
+        Event::PointerDown(at(10.0, 10.0)),
+        Event::PointerMoved(at(40.0, 30.0)),
+    ] {
+        sketch.app.send_event(pad, event);
+        sketch.commit();
+    }
+    let drawing = sketch.tree.node(pad).unwrap().drawing.clone();
+    let Some(DrawCommand::StrokePath(stroke)) = drawing.last() else {
+        panic!("{:?}", drawing.last());
+    };
+    assert_eq!(stroke.width, 7.0);
+
+    // A key the pad does not know changes nothing; Z takes the stroke back.
+    let key = |name: &str| {
+        Event::KeyDown(KeyPress {
+            key: name.to_owned(),
+            text: Some(name.to_owned()),
+            shift: false,
+            control: false,
+            alt: false,
+            command: false,
+        })
+    };
+    let around = sketch
+        .nodes()
+        .into_iter()
+        .find(|id| sketch.tree.node(*id).unwrap().listens_keys)
+        .expect("a node that hears keys");
+    sketch.app.send_event(around, key("x"));
+    // Nothing is sent for it, so the next change is that of the wheel.
+    sketch.app.send_event(pad, Event::Wheel(at(0.0, 20.0)));
+    sketch.commit();
+    assert_eq!(strokes(&sketch), 1);
+    sketch.app.send_event(around, key("z"));
+    sketch.commit();
+    assert_eq!(strokes(&sketch), 0);
+    assert_eq!(sketch.texts(), ["Pen 6 px", "0 strokes", "Clear"]);
 }
 
 fn hostile_bytes() -> Vec<u8> {

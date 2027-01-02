@@ -70,7 +70,7 @@ A style can be given for a state by putting the state in front:
 | `grow` | Number | Its share of room left over in its parent. |
 | `shrink` | Number | How readily it gives up room when there is too little. `0` keeps its size. |
 | `padding` | Edges | Room inside its edges. |
-| `margin` | Edges | Room outside its edges. |
+| `margin` | Edges | Room outside its edges. A negative side draws what is around the node closer, so that nodes can overlap. |
 | `offset-x`, `offset-y` | Number | Draws it that far right of, and below, where it is laid out. Nothing else moves. |
 
 ### How it looks
@@ -119,8 +119,10 @@ A node that can be pressed should say it is a `button`, and anything whose meani
 | --- | --- | --- |
 | `click` | The node is pressed, by pointer or keyboard | Nothing |
 | `text-changed` | The text in an `input` changes | The text it holds now |
-| `resized` | The node's size is first known, and when it changes | The size |
-| `pointer` | The pointer goes down, moves or comes up over the node | Where, from the node's top left corner |
+| `resized` | The size of a box or a surface is first known, and when it changes | The size |
+| `pointer` | The pointer goes down, moves or comes up over a box or a surface, or over what is in it. From a press to its release, only the node that was pressed hears it | Where, from the node's top left corner |
+| `wheel` | The wheel or touchpad scrolls over a box or a surface. What scrolls there scrolls as well, and what is around it does not | How far, in pixels, down and right being positive |
+| `keys` | A key is pressed while the keyboard is in the node, or nowhere in the page. One node hears it: the innermost that listens around where the keyboard is, or the page's first that listens. A text field keeps the keys it edits with | The key's name, what it types, and which of shift, control, alt and command are held |
 
 An app hears only the events it asked for. A live page's server hears `click` and `text-changed` only.
 

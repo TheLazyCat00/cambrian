@@ -374,6 +374,8 @@ fn details(id: NodeId, node: &Node, tree: &Tree, app: &AppView) -> Vec<(String, 
         (node.listens_text_changed, "text-changed"),
         (node.listens_resized, "resized"),
         (node.listens_pointer, "pointer"),
+        (node.listens_wheel, "wheel"),
+        (node.listens_keys, "keys"),
     ]
     .iter()
     .filter_map(|&(listens, name)| listens.then_some(name))

@@ -64,6 +64,8 @@ pub fn as_batch(tree: &Tree) -> Vec<Mutation> {
             (node.listens_text_changed, EventKind::TextChanged),
             (node.listens_resized, EventKind::Resized),
             (node.listens_pointer, EventKind::Pointer),
+            (node.listens_wheel, EventKind::Wheel),
+            (node.listens_keys, EventKind::Keys),
         ] {
             if listens {
                 batch.push(Mutation::Listen { id, kind });

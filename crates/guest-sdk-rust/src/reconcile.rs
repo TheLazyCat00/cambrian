@@ -5,7 +5,9 @@ use std::any::Any;
 use std::collections::HashMap;
 
 use crate::draw::Pointer;
-use crate::element::{ClickHandler, Element, PointerHandler, ResizeHandler, TextHandler};
+use crate::element::{
+    ClickHandler, Element, KeyHandler, PointerHandler, ResizeHandler, TextHandler, WheelHandler,
+};
 use crate::{DrawCommand, Event, EventKind, InteractionState, NodeKind, Semantics, StyleProp};
 use crate::{Request, Response};
 
@@ -99,6 +101,8 @@ struct Mounted<V> {
     drawing: Vec<DrawCommand>,
     on_resize: Option<ResizeHandler<V>>,
     on_pointer: Option<PointerHandler<V>>,
+    on_wheel: Option<WheelHandler<V>>,
+    on_key: Option<KeyHandler<V>>,
     children: Vec<Mounted<V>>,
 }
 
@@ -176,6 +180,12 @@ impl<S: Sink> Ids<S> {
         if element.on_pointer.is_some() {
             self.sink.listen(id, EventKind::Pointer);
         }
+        if element.on_wheel.is_some() {
+            self.sink.listen(id, EventKind::Wheel);
+        }
+        if element.on_key.is_some() {
+            self.sink.listen(id, EventKind::Keys);
+        }
         let children = element
             .children
             .into_iter()
@@ -200,6 +210,8 @@ impl<S: Sink> Ids<S> {
             drawing: element.drawing,
             on_resize: element.on_resize,
             on_pointer: element.on_pointer,
+            on_wheel: element.on_wheel,
+            on_key: element.on_key,
             children,
         }
     }
@@ -256,6 +268,16 @@ impl<S: Sink> Ids<S> {
                 node.on_pointer.is_some(),
                 element.on_pointer.is_some(),
             ),
+            (
+                EventKind::Wheel,
+                node.on_wheel.is_some(),
+                element.on_wheel.is_some(),
+            ),
+            (
+                EventKind::Keys,
+                node.on_key.is_some(),
+                element.on_key.is_some(),
+            ),
         ] {
             match (was, is) {
                 (false, true) => self.sink.listen(id, kind),
@@ -267,6 +289,8 @@ impl<S: Sink> Ids<S> {
         node.on_text_changed = element.on_text_changed;
         node.on_resize = element.on_resize;
         node.on_pointer = element.on_pointer;
+        node.on_wheel = element.on_wheel;
+        node.on_key = element.on_key;
         if node.link != element.link {
             self.sink.set_link(id, element.link.as_deref());
             node.link = element.link;
@@ -401,6 +425,16 @@ impl<V: Render, S: Sink> Runtime<V, S> {
                 };
                 if let Some(handler) = node.on_pointer.clone() {
                     handler(&mut self.view, pointer, &mut cx);
+                }
+            }
+            Event::Wheel(by) => {
+                if let Some(handler) = node.on_wheel.clone() {
+                    handler(&mut self.view, by, &mut cx);
+                }
+            }
+            Event::KeyDown(press) => {
+                if let Some(handler) = node.on_key.clone() {
+                    handler(&mut self.view, &press, &mut cx);
                 }
             }
         }

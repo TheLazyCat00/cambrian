@@ -155,7 +155,7 @@ Send `Vary: Sec-Fetch-Dest, User-Agent` with both answers, so that nothing in be
 - **The sandbox is the web browser's.** In Cambrian an app runs in a process of its own that the system holds in, and Wasmtime counts its work and caps its memory. Here it runs in a worker: it is given only what it is handed and cannot reach the page, but there is no process of its own and no cap on memory beyond the web browser's. A call that runs too long is stopped by ending the worker, not by counting.
 - **An app that takes a document over starts afresh.** Cambrian replays what the app was given when the document was made, so it builds the very page that was shown. Here the app simply starts, so what it builds may differ where it depends on the time or on chance.
 - **Layout is the web browser's.** Cambrian lays a page out with its own engine and a web browser with its flexbox. The two agree on the examples, but text is measured by each browser's own fonts, so lines can break in other places.
-- **The rest is the web browser's.** Find, zoom, selection and the tab key are whatever that browser does with HTML.
+- **The rest is the web browser's.** Find, zoom, selection and the tab key are whatever that browser does with HTML, except that a drag from a node that hears the pointer selects no text.
 - Text in a surface is drawn in the system's font at the size given, and may not be as wide as in Cambrian.
 - The page area is the whole window; there is no bar, so a document's colour does not tint anything.
 - Keeping what an app was taken apart into needs a page served securely (`https`, or `localhost`). Elsewhere it is done on every visit.

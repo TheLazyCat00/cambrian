@@ -72,7 +72,7 @@ The unit of isolation is the origin: scheme, host and port.
 Because the interface is write-only and the browser does the work:
 
 - It cannot read the pixels of its page, or anything else on screen.
-- It cannot see where the pointer is outside its own surfaces.
+- It cannot see where the pointer is outside its own surfaces and boxes, except while a press that began in one of them lasts.
 - It cannot intercept a link, change where one goes after the click, or see that one was followed.
 - It cannot tell that the developer tools are open.
 - It cannot learn the time of day, the user's files, environment, or language settings.

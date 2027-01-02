@@ -42,6 +42,6 @@ pub use platform_core::{Method, Request, Response};
 /// The types of `wit/ui.wit`.
 pub use platform_core::{
     Align, Animation, Color, Cursor, Direction, DrawCommand, Edges, Event, EventKind, FilledPath,
-    InteractionState, Justify, Keyframe, Length, NodeKind, PathSegment, Point, Rectangle, Role,
-    Semantics, Size, StrokedPath, StyleProp, TextAlign, TextLine,
+    InteractionState, Justify, KeyPress, Keyframe, Length, NodeKind, PathSegment, Point, Rectangle,
+    Role, Semantics, Size, StrokedPath, StyleProp, TextAlign, TextLine,
 };

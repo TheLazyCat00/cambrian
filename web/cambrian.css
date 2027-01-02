@@ -22,6 +22,8 @@ html, body { margin: 0; height: 100%; }
 .cambrian-surface { display: block; min-width: 0; min-height: 0; }
 .cambrian-root [data-link] { cursor: pointer; }
 .cambrian-root [role="button"] { user-select: none; }
+/* A drag in a node that hears the pointer is the app's. */
+.cambrian-pointer { user-select: none; }
 .cambrian-notice {
   font: 13px/1.4 system-ui, sans-serif; color: #5c4400; background: #fff4ce;
   border-bottom: 1px solid #e6d28a; padding: 8px 16px;

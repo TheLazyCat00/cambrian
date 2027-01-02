@@ -8,7 +8,7 @@
 //! not say what it is, text too close in colour to what is behind it, and
 //! something that hears the pointer and nothing a keyboard does.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::console::{role_name, shorten};
 use crate::{Color, Node, NodeId, NodeKind, ROOT, Role, StyleProp, Tree};
@@ -69,8 +69,7 @@ impl Problem {
                 (ratio * 10.0).floor() / 10.0
             ),
             Problem::PointerOnly => {
-                "It hears the pointer and nothing else, so nothing the keyboard can do reaches it."
-                    .to_owned()
+                "It hears the pointer, and nothing the keyboard can do reaches it.".to_owned()
             }
         }
     }
@@ -198,6 +197,7 @@ pub fn outline(tree: &Tree) -> (Vec<Item>, bool) {
         .enumerate()
         .map(|(index, id)| (id, index + 1))
         .collect();
+    let keys = key_listeners(tree, stops.keys().copied());
     let start = Drawn {
         text: Color {
             r: 0,
@@ -245,7 +245,14 @@ pub fn outline(tree: &Tree) -> (Vec<Item>, bool) {
                 drawn.behind = over(*colour, drawn.solid, drawn.behind);
             }
         }
-        if let Some(item) = item(tree, id, node, &drawn, stops.get(&id).copied()) {
+        if let Some(item) = item(
+            tree,
+            id,
+            node,
+            &drawn,
+            stops.get(&id).copied(),
+            keys.contains(&id),
+        ) {
             if items.len() >= MAX_ITEMS {
                 return (items, true);
             }
@@ -257,8 +264,36 @@ pub fn outline(tree: &Tree) -> (Vec<Item>, bool) {
     (items, false)
 }
 
+/// The nodes a key can reach: for each place the keyboard can be, the innermost
+/// node around it that listens, and the page's first for when it is nowhere.
+fn key_listeners(tree: &Tree, stops: impl Iterator<Item = NodeId>) -> HashSet<NodeId> {
+    let listens = |id: &NodeId| tree.node(*id).is_some_and(|node| node.listens_keys);
+    let mut reached: HashSet<NodeId> = stops
+        .filter_map(|stop| {
+            std::iter::successors(Some(stop), |id| tree.parent(*id)).find(|id| listens(id))
+        })
+        .collect();
+    let mut waiting = vec![ROOT];
+    while let Some(id) = waiting.pop() {
+        if listens(&id) {
+            reached.insert(id);
+            break;
+        }
+        let inside = tree.node(id).map(|node| node.children.as_slice());
+        waiting.extend(inside.unwrap_or_default().iter().rev());
+    }
+    reached
+}
+
 /// What is said of one node, if anything is.
-fn item(tree: &Tree, id: NodeId, node: &Node, drawn: &Drawn, stop: Option<usize>) -> Option<Item> {
+fn item(
+    tree: &Tree,
+    id: NodeId,
+    node: &Node,
+    drawn: &Drawn,
+    stop: Option<usize>,
+    hears_keys: bool,
+) -> Option<Item> {
     let semantics = node.semantics.as_ref();
     let said_role = semantics.and_then(|semantics| role_name(semantics.role));
     let label = semantics
@@ -267,12 +302,12 @@ fn item(tree: &Tree, id: NodeId, node: &Node, drawn: &Drawn, stop: Option<usize>
         .filter(|label| !label.is_empty());
     let pressable = node.listens_click || node.link.is_some();
     let has_text = node.kind == NodeKind::Text && !node.text.trim().is_empty();
-    let pointer_only = node.listens_pointer && !pressable;
+    let pointer_only = node.listens_pointer && !hears_keys && !pressable;
     let told = said_role.is_some()
         || label.is_some()
         || pressable
         || has_text
-        || pointer_only
+        || node.listens_pointer
         || node.kind == NodeKind::TextInput;
     if !told {
         return None;
@@ -459,6 +494,17 @@ mod tests {
         called(&mut tree, 6, Role::Image, Some("Drawing pad"));
         listen(&mut tree, 6, EventKind::Pointer);
         assert_eq!(problems(&tree, 6), [Problem::PointerOnly]);
+        listen(&mut tree, 6, EventKind::Keys);
+        assert_eq!(problems(&tree, 6), []);
+
+        // Keys go to the first that listens while the keyboard is nowhere, so a
+        // second one needs something in it that the keyboard can be on.
+        node(&mut tree, 7, NodeKind::Box, ROOT);
+        listen(&mut tree, 7, EventKind::Pointer);
+        listen(&mut tree, 7, EventKind::Keys);
+        assert_eq!(problems(&tree, 7), [Problem::PointerOnly]);
+        node(&mut tree, 8, NodeKind::TextInput, 7);
+        assert_eq!(problems(&tree, 7), []);
     }
 
     #[test]

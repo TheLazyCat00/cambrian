@@ -18,3 +18,9 @@ type AnimationShape struct {
 	_     cm.HostLayout
 	shape [unsafe.Sizeof(Animation{})]byte
 }
+
+// KeyPressShape is used for storage in variant or result types.
+type KeyPressShape struct {
+	_     cm.HostLayout
+	shape [unsafe.Sizeof(KeyPress{})]byte
+}

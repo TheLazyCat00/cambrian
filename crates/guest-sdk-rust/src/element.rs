@@ -5,14 +5,16 @@ use std::rc::Rc;
 use crate::draw::{Drawing, Pointer};
 use crate::reconcile::Context;
 use crate::{
-    Align, Animation, Color, Cursor, Direction, DrawCommand, Edges, Justify, Keyframe, Length,
-    NodeKind, Role, Semantics, Size, StyleProp, TextAlign,
+    Align, Animation, Color, Cursor, Direction, DrawCommand, Edges, Justify, KeyPress, Keyframe,
+    Length, NodeKind, Point, Role, Semantics, Size, StyleProp, TextAlign,
 };
 
 pub(crate) type ClickHandler<V> = Rc<dyn Fn(&mut V, &mut Context)>;
 pub(crate) type TextHandler<V> = Rc<dyn Fn(&mut V, &str, &mut Context)>;
 pub(crate) type ResizeHandler<V> = Rc<dyn Fn(&mut V, Size, &mut Context)>;
 pub(crate) type PointerHandler<V> = Rc<dyn Fn(&mut V, Pointer, &mut Context)>;
+pub(crate) type WheelHandler<V> = Rc<dyn Fn(&mut V, Point, &mut Context)>;
+pub(crate) type KeyHandler<V> = Rc<dyn Fn(&mut V, &KeyPress, &mut Context)>;
 
 /// A description of one node and what is inside it, for a view of type `V`.
 pub struct Element<V> {
@@ -29,6 +31,8 @@ pub struct Element<V> {
     pub(crate) drawing: Vec<DrawCommand>,
     pub(crate) on_resize: Option<ResizeHandler<V>>,
     pub(crate) on_pointer: Option<PointerHandler<V>>,
+    pub(crate) on_wheel: Option<WheelHandler<V>>,
+    pub(crate) on_key: Option<KeyHandler<V>>,
     pub(crate) children: Vec<Element<V>>,
 }
 
@@ -47,6 +51,8 @@ fn element<V>(kind: NodeKind, text: String) -> Element<V> {
         drawing: Vec::new(),
         on_resize: None,
         on_pointer: None,
+        on_wheel: None,
+        on_key: None,
         children: Vec::new(),
     }
 }
@@ -156,7 +162,7 @@ impl<V> Element<V> {
         self
     }
 
-    /// Runs `handler` with a surface's size once it is laid out, and again
+    /// Runs `handler` with the size of a surface or a box once it is laid out, and again
     /// whenever its size changes.
     pub fn on_resize(mut self, handler: impl Fn(&mut V, Size, &mut Context) + 'static) -> Self {
         self.on_resize = Some(Rc::new(handler));
@@ -164,9 +170,22 @@ impl<V> Element<V> {
     }
 
     /// Runs `handler` when the pointer is pressed, moved or released in a
-    /// surface.
+    /// surface or a box.
     pub fn on_pointer(mut self, handler: impl Fn(&mut V, Pointer, &mut Context) + 'static) -> Self {
         self.on_pointer = Some(Rc::new(handler));
+        self
+    }
+
+    /// Runs `handler` with how far the wheel scrolled over a surface or a box.
+    pub fn on_wheel(mut self, handler: impl Fn(&mut V, Point, &mut Context) + 'static) -> Self {
+        self.on_wheel = Some(Rc::new(handler));
+        self
+    }
+
+    /// Runs `handler` when a key is pressed while the keyboard is in the
+    /// element, or nowhere in the page.
+    pub fn on_key(mut self, handler: impl Fn(&mut V, &KeyPress, &mut Context) + 'static) -> Self {
+        self.on_key = Some(Rc::new(handler));
         self
     }
 }

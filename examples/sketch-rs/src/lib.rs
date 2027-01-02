@@ -1,10 +1,10 @@
 //! A drawing pad, written with the Rust SDK. The page is a toolbar of
 //! ordinary elements above a surface the app draws in: the browser lays the
-//! surface out and reports its size and the pointer, and the app answers
-//! with a list of shapes.
+//! surface out and reports its size, the pointer, the wheel and the keys, and
+//! the app answers with a list of shapes.
 
 use browser_ui::prelude::*;
-use browser_ui::{Color, Role};
+use browser_ui::{Color, KeyPress, Role};
 
 const INKS: [(u32, &str); 4] = [
     (0x1f2328, "Black"),
@@ -17,8 +17,14 @@ const GRID: u32 = 0xe4e6e8;
 /// The most points kept; drawing stops at this until the pad is cleared.
 const MAX_POINTS: usize = 20_000;
 
+/// How wide the pen can be, in pixels.
+const WIDTHS: std::ops::RangeInclusive<f32> = 1.0..=40.0;
+/// How far the wheel scrolls to make the pen a pixel wider or narrower.
+const SCROLL_PER_PIXEL: f32 = 20.0;
+
 struct Stroke {
     ink: Color,
+    width: f32,
     points: Vec<Point>,
 }
 
@@ -27,6 +33,9 @@ struct Sketch {
     size: Option<Size>,
     strokes: Vec<Stroke>,
     ink: Color,
+    /// The pen's width before it is rounded to whole pixels, so that a
+    /// touchpad's small steps add up.
+    width: f32,
     /// Whether the pointer is down and adding to the last stroke.
     drawing: bool,
 }
@@ -43,6 +52,7 @@ impl Sketch {
                     self.drawing = true;
                     self.strokes.push(Stroke {
                         ink: self.ink,
+                        width: self.width.round(),
                         points: vec![at],
                     });
                     cx.notify();
@@ -59,6 +69,26 @@ impl Sketch {
             }
             Pointer::Up(_) => self.drawing = false,
         }
+    }
+
+    /// Scrolling up makes the pen wider, scrolling down narrower.
+    fn on_wheel(&mut self, scrolled: Point, cx: &mut Context) {
+        let width = self.width - scrolled.y / SCROLL_PER_PIXEL;
+        self.width = width.clamp(*WIDTHS.start(), *WIDTHS.end());
+        cx.notify();
+    }
+
+    /// Z or Backspace takes back the last stroke, and Escape all of them.
+    fn on_key(&mut self, pressed: &KeyPress, cx: &mut Context) {
+        match pressed.key.as_str() {
+            "z" | "backspace" => {
+                self.strokes.pop();
+            }
+            "escape" => self.strokes.clear(),
+            _ => return,
+        }
+        self.drawing = false;
+        cx.notify();
     }
 
     fn picture(&self) -> Drawing {
@@ -79,10 +109,10 @@ impl Sketch {
         }
         for stroke in &self.strokes {
             picture = match stroke.points[..] {
-                [only] => picture.circle(only, 2.0, stroke.ink),
+                [only] => picture.circle(only, stroke.width / 2.0, stroke.ink),
                 _ => picture.stroke(
                     Path::through(stroke.points.iter().copied()),
-                    4.0,
+                    stroke.width,
                     stroke.ink,
                 ),
             };
@@ -132,6 +162,7 @@ impl Render for Sketch {
             .text_color(rgb(0xffffff))
             .children(INKS.map(|(hex, name)| self.swatch(hex, name)))
             .child(div().flex_1())
+            .child(text(format!("Pen {} px", self.width.round())))
             .child(text(count.clone()))
             .child(
                 div()
@@ -149,18 +180,25 @@ impl Render for Sketch {
                     .child(text("Clear")),
             );
 
-        div().size_full().flex_col().child(toolbar).child(
-            surface(self.picture())
-                .label(format!("Drawing pad with {count}"))
-                .role(Role::Image)
-                .w_full()
-                .flex_1()
-                .on_resize(|this: &mut Self, size, cx| {
-                    this.size = Some(size);
-                    cx.notify();
-                })
-                .on_pointer(Self::on_pointer),
-        )
+        // Around the toolbar too, so that keys are heard while a button has the keyboard.
+        div()
+            .size_full()
+            .flex_col()
+            .on_key(Self::on_key)
+            .child(toolbar)
+            .child(
+                surface(self.picture())
+                    .label(format!("Drawing pad with {count}"))
+                    .role(Role::Image)
+                    .w_full()
+                    .flex_1()
+                    .on_resize(|this: &mut Self, size, cx| {
+                        this.size = Some(size);
+                        cx.notify();
+                    })
+                    .on_pointer(Self::on_pointer)
+                    .on_wheel(Self::on_wheel),
+            )
     }
 }
 
@@ -168,5 +206,6 @@ browser_ui::app!(Sketch, |_url| Sketch {
     size: None,
     strokes: Vec::new(),
     ink: rgb(INKS[0].0),
+    width: 4.0,
     drawing: false,
 });

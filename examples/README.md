@@ -41,7 +41,7 @@ Each is a Cargo workspace of its own, built for `wasm32-wasip2`.
 | `hello-rs` | The smallest app: some state, a button, a hover style. Start here. |
 | `counter-rs` | A counter with the Rust SDK, with requests and storage. |
 | `counter-go` | The same counter in Go, against the raw interface with no SDK. |
-| `sketch-rs` | A drawing pad: an app drawing in a surface and following the pointer. |
+| `sketch-rs` | A drawing pad: an app drawing in a surface and following the pointer. The wheel sets the pen's width, Z or Backspace takes back a stroke and Escape clears the pad. |
 | `spinner-rs` | Spinners: still drawings in surfaces, turned by the browser from one animation style. |
 | `console-rs` | Prints, logs and crashes on request, to try the developer tools on. |
 | `tracker` | A made-up issue tracker in several apps that share a crate: a document with two islands, and an app each for the list, an issue and the settings. |

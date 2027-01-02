@@ -19,9 +19,9 @@ func wasmexport_Init(url0 *uint8, url1 uint32) {
 
 //go:wasmexport on-event
 //export on-event
-func wasmexport_OnEvent(id0 uint32, event0 uint32, event1 uint32, event2 uint32) {
+func wasmexport_OnEvent(id0 uint32, event0 uint32, event1 uint32, event2 uint32, event3 uint32, event4 *uint8, event5 uint32, event6 uint32, event7 uint32, event8 uint32, event9 uint32) {
 	id := (types.Node)((uint32)(id0))
-	event := lift_Event((uint32)(event0), (uint32)(event1), (uint32)(event2))
+	event := lift_Event((uint32)(event0), (uint32)(event1), (uint32)(event2), (uint32)(event3), (*uint8)(event4), (uint32)(event5), (uint32)(event6), (uint32)(event7), (uint32)(event8), (uint32)(event9))
 	Exports.OnEvent(id, event)
 	return
 }

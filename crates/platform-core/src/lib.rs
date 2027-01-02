@@ -50,8 +50,8 @@ pub use bindings::browser::ui::http::{Method, Request, Response};
 /// The types of `wit/ui.wit`.
 pub use bindings::browser::ui::types::{
     Align, Animation, Color, Cursor, Direction, DrawCommand, Edges, Event, EventKind, FilledPath,
-    InteractionState, Justify, Keyframe, Length, NodeKind, PathSegment, Point, Rectangle, Role,
-    Semantics, Size, StrokedPath, StyleProp, TextAlign, TextLine,
+    InteractionState, Justify, KeyPress, Keyframe, Length, NodeKind, PathSegment, Point, Rectangle,
+    Role, Semantics, Size, StrokedPath, StyleProp, TextAlign, TextLine,
 };
 pub use tree::{
     MAX_DRAW_COMMANDS, MAX_NODES, MAX_PATH_SEGMENTS, Mutation, Node, NodeId, ROOT, Tree, TreeError,

@@ -22,7 +22,24 @@ func lift_Point(f0 float32, f1 float32) (v types.Point) {
 	return
 }
 
-func lift_Event(f0 uint32, f1 uint32, f2 uint32) (v types.Event) {
+func lift_OptionString(f0 uint32, f1 *uint8, f2 uint32) (v cm.Option[string]) {
+	if f0 == 0 {
+		return
+	}
+	return (cm.Option[string])(cm.Some[string](cm.LiftString[string]((*uint8)(f1), (uint32)(f2))))
+}
+
+func lift_KeyPress(f0 *uint8, f1 uint32, f2 uint32, f3 *uint8, f4 uint32, f5 uint32, f6 uint32, f7 uint32, f8 uint32) (v types.KeyPress) {
+	v.Key = cm.LiftString[string](f0, f1)
+	v.Text = lift_OptionString(f2, f3, f4)
+	v.Shift = (bool)(cm.U32ToBool(f5))
+	v.Control = (bool)(cm.U32ToBool(f6))
+	v.Alt = (bool)(cm.U32ToBool(f7))
+	v.Command = (bool)(cm.U32ToBool(f8))
+	return
+}
+
+func lift_Event(f0 uint32, f1 uint32, f2 uint32, f3 uint32, f4 *uint8, f5 uint32, f6 uint32, f7 uint32, f8 uint32, f9 uint32) (v types.Event) {
 	switch f0 {
 	case 0:
 		return cm.New[types.Event](0, struct{}{})
@@ -36,6 +53,10 @@ func lift_Event(f0 uint32, f1 uint32, f2 uint32) (v types.Event) {
 		return cm.New[types.Event](4, lift_Point((float32)(cm.U32ToF32(f1)), (float32)(cm.U32ToF32(f2))))
 	case 5:
 		return cm.New[types.Event](5, lift_Point((float32)(cm.U32ToF32(f1)), (float32)(cm.U32ToF32(f2))))
+	case 6:
+		return cm.New[types.Event](6, lift_Point((float32)(cm.U32ToF32(f1)), (float32)(cm.U32ToF32(f2))))
+	case 7:
+		return cm.New[types.Event](7, lift_KeyPress(cm.U32ToPointer[uint8](f1), (uint32)(f2), (uint32)(f3), (*uint8)(f4), (uint32)(f5), (uint32)(f6), (uint32)(f7), (uint32)(f8), (uint32)(f9)))
 	}
 	panic("lift variant: unknown case: " + strconv.Itoa(int(f0)))
 }
